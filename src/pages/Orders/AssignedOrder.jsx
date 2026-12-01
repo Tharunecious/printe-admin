@@ -33,6 +33,7 @@ import {
   assignOrder,
   GetTeam,
   getOrderAssignments,
+  updateorderstatus,
 } from "../../api";
 import _ from "lodash";
 import moment from "moment";
@@ -154,8 +155,13 @@ const AssignedOrder = () => {
 
   const handleStatusChange = async (orderId, status) => {
     try {
-      const response = await updateOrderStatus(orderId, { status });
-      if (response.status === 200) {
+      const memberId = userRole?._id || userRole?.id || "";
+      const response = await updateorderstatus({
+        order_id: orderId,
+        order_status: status,
+        member_id: memberId,
+      });
+      if (response) {
         message.success("Status updated successfully");
         fetchOrders();
       }
@@ -312,11 +318,11 @@ const AssignedOrder = () => {
           _.get(order, "delivery_address.street_address", ""),
           _.get(order, "delivery_address.pincode", "")
         ].filter(Boolean).join(", ") },
-      { label: "Product Name", value: (order) => _.get(order, "cart_items.product_name", "") },
-      { label: "Quantity", value: (order) => _.get(order, "cart_items.product_quantity", "") },
-      { label: "Unit Price", value: (order) => _.get(order, "cart_items.product_price", 0) },
-      { label: "CGST (%)", value: (order) => _.get(order, "cart_items.cgst", 0) },
-      { label: "SGST (%)", value: (order) => _.get(order, "cart_items.sgst", 0) },
+      { label: "Product Name", value: (order) => _.get(order, "cart_items[0].product_name", _.get(order, "cart_items.product_name", "")) },
+      { label: "Quantity", value: (order) => _.get(order, "cart_items[0].quantity", _.get(order, "cart_items[0].product_quantity", _.get(order, "cart_items.quantity", _.get(order, "cart_items.product_quantity", "")))) },
+      { label: "Unit Price", value: (order) => _.get(order, "cart_items[0].price", _.get(order, "cart_items[0].product_price", _.get(order, "cart_items.product_price", 0))) },
+      { label: "CGST (%)", value: (order) => _.get(order, "cart_items[0].cgst", _.get(order, "cart_items.cgst", 0)) },
+      { label: "SGST (%)", value: (order) => _.get(order, "cart_items[0].sgst", _.get(order, "cart_items.sgst", 0)) },
       { label: "Total Price (₹)", value: "total_price" },
     ];
 
@@ -470,7 +476,22 @@ const AssignedOrder = () => {
       title: "Invoice No",
       dataIndex: "invoice_no",
       key: "invoice",
-      render: (text) => <span className="font-medium">{text}</span>,
+      render: (text, record) => {
+        const customName =
+          record.customized_name ||
+          record.phone_stand_details?.customized_name ||
+          record.cart_items?.[0]?.customized_name;
+        return (
+          <div className="flex flex-col">
+            <span className="font-medium">{text}</span>
+            {customName && (
+              <span className="text-xs text-blue-600 font-semibold">
+                Name: {customName}
+              </span>
+            )}
+          </div>
+        );
+      },
     },
     {
       title: "Amount",

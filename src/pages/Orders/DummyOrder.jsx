@@ -233,10 +233,11 @@ const Orders = () => {
   // Update order status
   const updateOrderStatus = async (orderId, newStatus, additionalData = {}) => {
     try {
+      const currentMemberId = userRole?._id || userRole?.id || user?._id || user?.id || "";
       await updateorderstatus({
         order_id: orderId,
         order_status: newStatus,
-        member_id: userRole._id,
+        member_id: currentMemberId,
         ...additionalData,
       });
       return true;
@@ -299,7 +300,8 @@ const Orders = () => {
     } else {
       cancellationForm.setFieldsValue({
         action: 'cancel',
-        change_status: 'cancelled',
+        change_status: order.order_status || 'placed',
+        cancellation_reason: '',
       });
     }
   };
@@ -308,48 +310,87 @@ const Orders = () => {
   const handleCancellationSubmit = async (values) => {
     try {
       setLoading(true);
-      
-      const requestData = {
-        order_id: currentOrder._id,
-        admin_id: userRole._id,
-      };
+      const currentMemberId = userRole?._id || userRole?.id || user?._id || user?.id || "";
 
-      // Add appropriate fields based on action
-      if (values.action === 'cancel') {
-        requestData.cancellation_reason = values.cancellation_reason;
-        requestData.change_status = values.change_status || 'cancelled';
-      } else {
-        requestData.restore_to_status = values.restore_status;
+      if (values.action === 'restore') {
+        const response = await toggleOrderCancellation({
+          order_id: currentOrder._id,
+          admin_id: currentMemberId,
+          restore_to_status: values.restore_status,
+        });
+
+        if (response && response.data) {
+          setOrderData((prev) =>
+            prev.map((order) =>
+              order._id === currentOrder._id
+                ? {
+                    ...order,
+                    cancellation_requested: false,
+                    order_status: response.data?.data?.order_status || values.restore_status,
+                    status_before_cancellation: null,
+                  }
+                : order
+            )
+          );
+          message.success("Order restored successfully");
+          setIsCancellationModalVisible(false);
+          cancellationForm.resetFields();
+          await fetchOrders();
+        }
+        return;
       }
-      console.log(requestData,"bnjhbjb");
-      
 
-      const response = await toggleOrderCancellation(requestData);
+      if (values.change_status === 'cancelled') {
+        const response = await toggleOrderCancellation({
+          order_id: currentOrder._id,
+          admin_id: currentMemberId,
+          cancellation_reason: values.cancellation_reason || "Cancelled by admin",
+          change_status: 'cancelled',
+        });
 
-      if (response && response.data) {
-        // Update local state with response data
+        if (response && response.data) {
+          setOrderData((prev) =>
+            prev.map((order) =>
+              order._id === currentOrder._id
+                ? {
+                    ...order,
+                    cancellation_requested: true,
+                    order_status: 'cancelled',
+                    cancellation_reason: values.cancellation_reason,
+                    status_before_cancellation: currentOrder.order_status,
+                  }
+                : order
+            )
+          );
+          message.success("Order cancelled successfully");
+          setIsCancellationModalVisible(false);
+          cancellationForm.resetFields();
+          await fetchOrders();
+        }
+        return;
+      }
+
+      const success = await updateOrderStatus(currentOrder._id, values.change_status, {
+        notes: values.cancellation_reason || `Status changed to ${values.change_status} by admin`,
+      });
+
+      if (success) {
         setOrderData((prev) =>
           prev.map((order) =>
             order._id === currentOrder._id
-              ? {
-                  ...order,
-                  cancellation_requested: response.data.data.cancellation_requested,
-                  order_status: response.data.data.order_status,
-                  cancellation_reason: response.data.data.cancellation_reason,
-                  status_before_cancellation: response.data.data.status_before_cancellation,
-                }
+              ? { ...order, order_status: values.change_status }
               : order
           )
         );
-
-        message.success(response.data.message || "Operation completed successfully");
+        message.success(`Order status changed to '${_.startCase(values.change_status)}'`);
         setIsCancellationModalVisible(false);
         cancellationForm.resetFields();
+        await fetchOrders();
       } else {
-        message.error("Failed to process cancellation request");
+        message.error("Failed to update order status");
       }
     } catch (err) {
-      console.error("Error processing cancellation:", err);
+      console.error("Error processing status change:", err);
       message.error(err.response?.data?.message || "Failed to process request");
     } finally {
       setLoading(false);
@@ -617,11 +658,11 @@ const Orders = () => {
           "delivery_address.pincode",
           ""
         )}`,
-        product_name: _.get(res, "cart_items.product_name", ""),
-        product_quantity: _.get(res, "cart_items.product_quantity", ""),
-        unit_price: _.get(res, "cart_items.product_price", ""),
-        cgst: _.get(res, "cart_items.cgst", ""),
-        sgst: _.get(res, "cart_items.sgst", ""),
+        product_name: _.get(res, "cart_items[0].product_name", _.get(res, "cart_items.product_name", "")),
+        product_quantity: _.get(res, "cart_items[0].quantity", _.get(res, "cart_items[0].product_quantity", _.get(res, "cart_items.quantity", _.get(res, "cart_items.product_quantity", "")))),
+        unit_price: _.get(res, "cart_items[0].price", _.get(res, "cart_items[0].product_price", _.get(res, "cart_items.product_price", ""))),
+        cgst: _.get(res, "cart_items[0].cgst", _.get(res, "cart_items.cgst", "")),
+        sgst: _.get(res, "cart_items[0].sgst", _.get(res, "cart_items.sgst", "")),
         total_price: _.get(res, "total_price", ""),
       };
     });
@@ -996,6 +1037,33 @@ const Orders = () => {
                         </div>
                       </div>
 
+                      {(() => {
+                        const customName =
+                          _.get(order, "customized_name") ||
+                          _.get(order, "phone_stand_details.customized_name") ||
+                          _.get(order, "cart_items[0].customized_name") ||
+                          _.get(order, "cart_items[0].phone_stand_details.customized_name") ||
+                          _.get(order, "cart_items.customized_name") ||
+                          (Array.isArray(order?.cart_items) && (
+                            order.cart_items.find(i => i.customized_name)?.customized_name ||
+                            order.cart_items.find(i => i.phone_stand_details?.customized_name)?.phone_stand_details?.customized_name
+                          ));
+                        const couponCode =
+                          _.get(order, "giveaway_coupon") ||
+                          _.get(order, "coupon.code") ||
+                          _.get(order, "phone_stand_details.coupon_code") ||
+                          _.get(order, "cart_items[0].giveaway_coupon");
+                        return customName ? (
+                          <div className="mb-3 px-3 py-1.5 bg-blue-50 border border-blue-200 rounded-md flex items-center justify-between text-xs">
+                            <div>
+                              <span className="font-semibold text-blue-800 mr-2">Customized Name:</span>
+                              <span className="font-bold text-blue-900 text-sm">{customName}</span>
+                            </div>
+                            {couponCode && <Tag color="purple" className="m-0">Coupon: {couponCode}</Tag>}
+                          </div>
+                        ) : null;
+                      })()}
+
                       <div className="mb-4">
                         <div className="flex justify-between text-sm text-gray-600 mb-1">
                           <span>Order Progress</span>
@@ -1170,13 +1238,13 @@ const Orders = () => {
                     <Col span={6}>
                       <div className="text-xs text-gray-500">Product</div>
                       <div className="text-sm font-medium truncate">
-                        {_.get(order, "cart_items.product_name", "N/A")}
+                        {_.get(order, "cart_items[0].product_name", _.get(order, "cart_items.product_name", "N/A"))}
                       </div>
                     </Col>
                     <Col span={6}>
                       <div className="text-xs text-gray-500">Quantity</div>
                       <div className="text-sm font-medium">
-                        {_.get(order, "cart_items.product_quantity", "N/A")}
+                        {_.get(order, "cart_items[0].quantity") ?? _.get(order, "cart_items[0].product_quantity") ?? _.get(order, "cart_items.quantity") ?? _.get(order, "cart_items.product_quantity") ?? "N/A"}
                       </div>
                     </Col>
                     <Col span={6}>
@@ -1263,31 +1331,50 @@ const Orders = () => {
             {!(currentOrder.cancellation_requested || currentOrder.order_status === "cancelled") ? (
               <>
                 <Form.Item
-                  label="Cancellation Reason"
-                  name="cancellation_reason"
-                  rules={[{ required: true, message: "Please provide a reason" }]}
-                >
-                  <TextArea
-                    rows={4}
-                    placeholder="Enter reason for cancellation..."
-                  />
-                </Form.Item>
-
-                <Form.Item
                   label="Change Order Status To"
                   name="change_status"
-                  initialValue="cancelled"
+                  initialValue={currentOrder.order_status || "placed"}
                 >
                   <Select>
                     <Option value="cancelled">Cancelled</Option>
                     {statusFlow
-                      .filter(s => s.label !== "completed" && s.label !== "cancelled")
+                      .filter(s => s.label !== "cancelled")
                       .map(status => (
                         <Option key={status.key} value={status.label}>
                           {_.startCase(status.label)}
                         </Option>
                       ))}
                   </Select>
+                </Form.Item>
+
+                <Form.Item
+                  noStyle
+                  shouldUpdate={(prevValues, currentValues) => prevValues.change_status !== currentValues.change_status}
+                >
+                  {({ getFieldValue }) =>
+                    getFieldValue("change_status") === "cancelled" ? (
+                      <Form.Item
+                        label="Cancellation Reason"
+                        name="cancellation_reason"
+                        rules={[{ required: true, message: "Please provide a reason" }]}
+                      >
+                        <TextArea
+                          rows={4}
+                          placeholder="Enter reason for cancellation..."
+                        />
+                      </Form.Item>
+                    ) : (
+                      <Form.Item
+                        label="Notes (Optional)"
+                        name="cancellation_reason"
+                      >
+                        <TextArea
+                          rows={3}
+                          placeholder="Enter any notes about this status change (optional)..."
+                        />
+                      </Form.Item>
+                    )
+                  }
                 </Form.Item>
               </>
             ) : (
@@ -1311,7 +1398,7 @@ const Orders = () => {
                 >
                   <Select>
                     {statusFlow
-                      .filter(s => s.label !== "cancelled" && s.label !== "completed")
+                      .filter(s => s.label !== "cancelled")
                       .map(status => (
                         <Option key={status.key} value={status.label}>
                           {_.startCase(status.label)}
@@ -1336,16 +1423,11 @@ const Orders = () => {
                   type="primary"
                   htmlType="submit"
                   loading={loading}
-                  danger={!(currentOrder.cancellation_requested || currentOrder.order_status === "cancelled")}
-                  className={
-                    currentOrder.cancellation_requested || currentOrder.order_status === "cancelled"
-                      ? "bg-green-500 hover:bg-green-600 border-0"
-                      : ""
-                  }
+                  className="bg-green-500 hover:bg-green-600 border-0"
                 >
                   {currentOrder.cancellation_requested || currentOrder.order_status === "cancelled"
                     ? "Restore Order"
-                    : "Confirm Cancellation"}
+                    : "Change Status"}
                 </Button>
               </div>
             </Form.Item>
@@ -1398,7 +1480,7 @@ const Orders = () => {
               <div>
                 <p className="text-sm text-gray-500">Quantity</p>
                 <p className="font-medium">
-                  {_.get(currentOrder, "cart_items.product_quantity", "N/A")}
+                  {_.get(currentOrder, "cart_items[0].quantity") ?? _.get(currentOrder, "cart_items[0].product_quantity") ?? _.get(currentOrder, "cart_items.quantity") ?? _.get(currentOrder, "cart_items.product_quantity") ?? "N/A"}
                 </p>
               </div>
             </div>
@@ -1709,23 +1791,65 @@ const Orders = () => {
 
             <Divider />
 
-            <Descriptions title="Product Information" bordered column={2}>
-              <Descriptions.Item label="Product Name">
-                {_.get(currentOrder, "cart_items[0].product_name", "N/A")}
-              </Descriptions.Item>
-              <Descriptions.Item label="Quantity">
-                {_.get(currentOrder, "cart_items[0].product_quantity", "N/A")}
-              </Descriptions.Item>
-              <Descriptions.Item label="Final Price">
-                ₹{_.get(currentOrder, "cart_items[0].final_total", "N/A")}
-              </Descriptions.Item>
-              <Descriptions.Item label="CGST">
-                {_.get(currentOrder, "cart_items[0].cgst", "N/A")}%
-              </Descriptions.Item>
-              <Descriptions.Item label="SGST">
-                {_.get(currentOrder, "cart_items[0].sgst", "N/A")}%
-              </Descriptions.Item>
-            </Descriptions>
+            {Array.isArray(currentOrder?.cart_items) && currentOrder.cart_items.length > 1 ? (
+              currentOrder.cart_items.map((item, idx) => (
+                <div key={idx} className={idx > 0 ? "mt-4" : ""}>
+                  <Descriptions
+                    title={`Product Information (${idx + 1})`}
+                    bordered
+                    column={2}
+                  >
+                    <Descriptions.Item label="Product Name">
+                      {item?.product_name || "N/A"}
+                    </Descriptions.Item>
+                    <Descriptions.Item label="Quantity">
+                      <Tag color="blue" className="text-sm font-semibold px-2 py-0.5">
+                        {item?.quantity ?? item?.product_quantity ?? "N/A"}
+                      </Tag>
+                    </Descriptions.Item>
+                    <Descriptions.Item label="Final Price">
+                      ₹{item?.final_total ?? item?.price ?? "N/A"}
+                    </Descriptions.Item>
+                    <Descriptions.Item label="CGST">
+                      {item?.cgst != null ? `${item.cgst}%` : "N/A"}
+                    </Descriptions.Item>
+                    <Descriptions.Item label="SGST">
+                      {item?.sgst != null ? `${item.sgst}%` : "N/A"}
+                    </Descriptions.Item>
+                  </Descriptions>
+                </div>
+              ))
+            ) : (
+              <Descriptions title="Product Information" bordered column={2}>
+                <Descriptions.Item label="Product Name">
+                  {_.get(currentOrder, "cart_items[0].product_name") ||
+                    _.get(currentOrder, "cart_items.product_name") ||
+                    "N/A"}
+                </Descriptions.Item>
+                <Descriptions.Item label="Quantity">
+                  <Tag color="blue" className="text-sm font-semibold px-2 py-0.5">
+                    {_.get(currentOrder, "cart_items[0].quantity") ??
+                      _.get(currentOrder, "cart_items[0].product_quantity") ??
+                      _.get(currentOrder, "cart_items.quantity") ??
+                      _.get(currentOrder, "cart_items.product_quantity") ??
+                      "N/A"}
+                  </Tag>
+                </Descriptions.Item>
+                <Descriptions.Item label="Final Price">
+                  ₹{_.get(currentOrder, "cart_items[0].final_total") ??
+                    _.get(currentOrder, "cart_items[0].price") ??
+                    _.get(currentOrder, "cart_items.final_total") ??
+                    Math.round(_.get(currentOrder, "total_price", 0)) ??
+                    "N/A"}
+                </Descriptions.Item>
+                <Descriptions.Item label="CGST">
+                  {_.get(currentOrder, "cart_items[0].cgst", "N/A")}%
+                </Descriptions.Item>
+                <Descriptions.Item label="SGST">
+                  {_.get(currentOrder, "cart_items[0].sgst", "N/A")}%
+                </Descriptions.Item>
+              </Descriptions>
+            )}
 
             {currentOrder.design_time && (
               <>

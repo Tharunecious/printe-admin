@@ -146,10 +146,35 @@ const OrderExplore = () => {
         <div className="flex items-center gap-4">
           <div>
             <h3 className="flex flex-col">
-              <div>{_.get(filterOrderData, "cart_items.category_name", "")}</div>
-              <div>{_.get(filterOrderData, "cart_items.product_name", "")}</div>
-              <div>{_.get(filterOrderData, "cart_items.product_seo_url", "")}</div>
+              <div>{_.get(filterOrderData, "cart_items[0].category_name", _.get(filterOrderData, "cart_items.category_name", ""))}</div>
+              <div>{_.get(filterOrderData, "cart_items[0].product_name", _.get(filterOrderData, "cart_items.product_name", ""))}</div>
+              <div>{_.get(filterOrderData, "cart_items[0].product_seo_url", _.get(filterOrderData, "cart_items.product_seo_url", ""))}</div>
             </h3>
+            {(() => {
+              const cName =
+                _.get(filterOrderData, "customized_name") ||
+                _.get(filterOrderData, "phone_stand_details.customized_name") ||
+                _.get(filterOrderData, "cart_items[0].customized_name") ||
+                _.get(filterOrderData, "cart_items[0].phone_stand_details.customized_name") ||
+                _.get(filterOrderData, "cart_items.customized_name") ||
+                (Array.isArray(filterOrderData?.cart_items) && (
+                  filterOrderData.cart_items.find(i => i.customized_name)?.customized_name ||
+                  filterOrderData.cart_items.find(i => i.phone_stand_details?.customized_name)?.phone_stand_details?.customized_name
+                ));
+              return cName ? (
+                <div className="mt-2 p-1.5 bg-blue-50 border border-blue-200 rounded text-xs">
+                  <strong>Customized Name:</strong>{" "}
+                  <span className="text-blue-700 font-bold">{cName}</span>
+                </div>
+              ) : null;
+            })()}
+            {(_.get(filterOrderData, "cart_items.giveaway_coupon") || _.get(filterOrderData, "cart_items[0].giveaway_coupon") || _.get(filterOrderData, "giveaway_coupon") || _.get(filterOrderData, "coupon.code")) && (
+              <div className="mt-1">
+                <Tag color="purple">
+                  Coupon: {_.get(filterOrderData, "cart_items.giveaway_coupon") || _.get(filterOrderData, "cart_items[0].giveaway_coupon") || _.get(filterOrderData, "giveaway_coupon") || _.get(filterOrderData, "coupon.code")}
+                </Tag>
+              </div>
+            )}
           </div>
         </div>
       ),
@@ -175,7 +200,7 @@ const OrderExplore = () => {
       key: "product_price",
       align: "center",
       render: (price) => {
-        return <div>₹ {_.get(filterOrderData, "cart_items.product_price", "")}</div>;
+        return <div>₹ {_.get(filterOrderData, "cart_items[0].final_total", _.get(filterOrderData, "cart_items[0].price", _.get(filterOrderData, "cart_items.product_price", "")))}</div>;
       },
     },
     {
@@ -184,7 +209,7 @@ const OrderExplore = () => {
       key: "product_price",
       align: "center",
       render: (price) => {
-        return <div className="">{_.get(filterOrderData, "cart_items.product_quantity", "")}</div>;
+        return <div className="">{_.get(filterOrderData, "cart_items[0].quantity", _.get(filterOrderData, "cart_items[0].product_quantity", _.get(filterOrderData, "cart_items.quantity", _.get(filterOrderData, "cart_items.product_quantity", ""))))}</div>;
       },
     },
   ];
@@ -260,7 +285,7 @@ const OrderExplore = () => {
      title: "Quantity",
      value: (
        <h3 className="flex flex-col py-4">
-         <div>{_.get(filterOrderData, "cart_items.product_quantity", "")}</div>
+         <div>{_.get(filterOrderData, "cart_items[0].quantity", _.get(filterOrderData, "cart_items[0].product_quantity", _.get(filterOrderData, "cart_items.quantity", _.get(filterOrderData, "cart_items.product_quantity", ""))))}</div>
        </h3>
      ),
    },
