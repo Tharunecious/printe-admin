@@ -101,6 +101,7 @@ const SubCategory = () => {
   const [loading, setLoading] = useState(false);
   const [filter, setFilter] = useState("");
   const [banner_image_path, setBannerImage] = useState(null);
+  const [whatsapp_share_image_path, setWhatsappShareImage] = useState(null);
   const [nav_square_image_path, setNavSquareImage] = useState(null);
   const [nav_horizontal_image_path, setNavHorizontalImage] = useState(null);
   const [reorderModalStatus, setReorderModalStatus] = useState(false);
@@ -191,6 +192,7 @@ const SubCategory = () => {
 
       values.sub_category_image = image_path;
       values.sub_category_banner_image = banner_image_path;
+      values.whatsapp_share_image = whatsapp_share_image_path || "";
       values.nav_menu_square_image = nav_square_image_path || "";
       values.nav_menu_horizontal_image = nav_horizontal_image_path || "";
 
@@ -203,6 +205,7 @@ const SubCategory = () => {
       SUCCESS_NOTIFICATION(result);
       setModalStatus(false);
       setBannerImage("");
+      setWhatsappShareImage("");
       setNavSquareImage("");
       setNavHorizontalImage("");
       setId(null);
@@ -252,6 +255,7 @@ const SubCategory = () => {
         sub_category_name: subData.sub_category_name,
         sub_category_image: subData.sub_category_image,
         sub_category_banner_image: subData.sub_category_banner_image,
+        whatsapp_share_image: subData.whatsapp_share_image,
         nav_menu_square_image: subData.nav_menu_square_image,
         nav_menu_horizontal_image: subData.nav_menu_horizontal_image,
         position: subData.position,
@@ -259,6 +263,7 @@ const SubCategory = () => {
       });
       setImagePath(subData.sub_category_image);
       setBannerImage(subData.sub_category_banner_image);
+      setWhatsappShareImage(subData.whatsapp_share_image || null);
       setNavSquareImage(subData.nav_menu_square_image);
       setNavHorizontalImage(subData.nav_menu_horizontal_image);
     } catch (err) {
@@ -272,6 +277,7 @@ const SubCategory = () => {
     setModalStatus(false);
     setImagePath(null);
     setBannerImage(null);
+    setWhatsappShareImage(null);
     setNavSquareImage(null);
     setNavHorizontalImage(null);
     setId(null);
@@ -589,6 +595,16 @@ const SubCategory = () => {
                           )}
                         </p>
                         <div className="mt-2 flex gap-2">
+                          {subcat.whatsapp_share_image && (
+                            <div>
+                              <p className="text-xs text-gray-500">WhatsApp:</p>
+                              <img
+                                src={subcat.whatsapp_share_image}
+                                alt="WhatsApp Share"
+                                className="w-10 h-10 object-cover rounded border"
+                              />
+                            </div>
+                          )}
                           {subcat.nav_menu_square_image && (
                             <div>
                               <p className="text-xs text-gray-500">Square:</p>
@@ -658,13 +674,17 @@ const SubCategory = () => {
               <Input placeholder="Enter Sub Category Name" className="!h-[50px]" />
             </Form.Item>
 
-            <div className="flex gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <Form.Item className="w-full" name="sub_category_image" label="Subcategory Image">
                 {image_path ? <ShowImages path={image_path} setImage={setImagePath} /> : <UploadHelper setImagePath={setImagePath} />}
               </Form.Item>
 
               <Form.Item className="w-full" name="sub_category_banner_image" label="Banner Image">
                 {banner_image_path ? <ShowImages path={banner_image_path} setImage={setBannerImage} /> : <UploadHelper setImagePath={setBannerImage} />}
+              </Form.Item>
+
+              <Form.Item className="w-full" name="whatsapp_share_image" label="WhatsApp Share Image">
+                {whatsapp_share_image_path ? <ShowImages path={whatsapp_share_image_path} setImage={setWhatsappShareImage} /> : <UploadHelper setImagePath={setWhatsappShareImage} />}
               </Form.Item>
             </div>
 
