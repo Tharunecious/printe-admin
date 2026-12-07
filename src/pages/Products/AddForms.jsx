@@ -1137,15 +1137,17 @@ const AddForms = ({ fetchData, setFormStatus, id, setId }) => {
     
     if (subCatName) {
       const clean = subCatName.toLowerCase().trim();
-      return (
+      if (
         clean === "photo book" ||
         clean === "photo books" ||
         clean.includes("photo book") ||
         clean.replace(/\s+/g, "").includes("photobook")
-      );
+      ) {
+        return true;
+      }
     }
 
-    return false;
+    return Boolean(id?.is_photobook);
   }, [watchedSubCategoryId, subcategory_data, id]);
   
   const variantPrices = Form.useWatch('variants_price', form) || [];
@@ -1518,9 +1520,9 @@ const AddForms = ({ fetchData, setFormStatus, id, setId }) => {
       setQuantityType(_.get(id, "quantity_type", ""));
 
       // Load existing Photo Book sizes and variants if present
-      if (id?.photobook_config?.sizes && Array.isArray(id.photobook_config.sizes)) {
+      if (id?.photobook_config?.sizes?.length > 0) {
         setPhotoBookSizes(id.photobook_config.sizes);
-      } else if (id?.photobook_config?.supported_sizes && Array.isArray(id.photobook_config.supported_sizes)) {
+      } else if (id?.photobook_config?.supported_sizes?.length > 0) {
         setPhotoBookSizes(
           id.photobook_config.supported_sizes.map((s, idx) => ({
             _id: `size-${idx}-${Date.now()}`,
@@ -1532,14 +1534,20 @@ const AddForms = ({ fetchData, setFormStatus, id, setId }) => {
             is_available: true,
           }))
         );
+      } else {
+        setPhotoBookSizes([]);
       }
 
-      if (id?.photobook_config?.variants && Array.isArray(id.photobook_config.variants)) {
+      if (Array.isArray(id?.photobook_config?.variants)) {
         setPhotoBookVariants(id.photobook_config.variants);
+      } else {
+        setPhotoBookVariants([]);
       }
 
-      if (id?.photobook_config?.templates && Array.isArray(id.photobook_config.templates)) {
+      if (Array.isArray(id?.photobook_config?.templates)) {
         setPhotoBookTemplates(id.photobook_config.templates);
+      } else {
+        setPhotoBookTemplates([]);
       }
 
       setSEO_Datas({
@@ -1587,6 +1595,10 @@ const AddForms = ({ fetchData, setFormStatus, id, setId }) => {
       setVariants(updatedVariants);
       setDummy(!dummy);
       setLoading(false);
+    } else {
+      setPhotoBookSizes([]);
+      setPhotoBookTemplates([]);
+      setPhotoBookVariants([]);
     }
   }, [id, form, categoryData, subcategory_data]);
 
@@ -2395,7 +2407,7 @@ const handleFinish = async (values) => {
     values.is_photobook = Boolean(isPhotoBook);
     if (isPhotoBook) {
       const pbConfig = form.getFieldValue("photobook_config") || values.photobook_config || {};
-      const availableSizeNames = photoBookSizes.filter((s) => s.is_available).map((s) => s.name);
+      const availableSizeNames = photoBookSizes.filter((s) => s.is_available !== false).map((s) => s.name);
 
       values.photobook_config = {
         ...pbConfig,
@@ -2421,6 +2433,9 @@ const handleFinish = async (values) => {
     setFormStatus(false);
     SUCCESS_NOTIFICATION(result);
     form.resetFields();
+    setPhotoBookSizes([]);
+    setPhotoBookTemplates([]);
+    setPhotoBookVariants([]);
     setCustomizationEnabled(false);
     setCustomizationMandatory(false);
     setProceedWithDesign(true);
@@ -2444,6 +2459,15 @@ const handleFinish = async (values) => {
     setLoading(false);
   }
 };
+
+  const handleFinishFailed = ({ errorFields }) => {
+    if (errorFields && errorFields.length > 0) {
+      const firstErr = errorFields[0]?.errors?.[0] || "Please fill all required fields";
+      const fieldName = Array.isArray(errorFields[0]?.name) ? errorFields[0].name.join(".") : "";
+      ERROR_NOTIFICATION({ message: fieldName ? `${firstErr} (${fieldName})` : firstErr });
+      form.scrollToField(errorFields[0].name, { behavior: "smooth", block: "center" });
+    }
+  };
 
   return (
     <Spin spinning={loading}>
@@ -2472,7 +2496,7 @@ const handleFinish = async (values) => {
             </div>
           </div>
 
-      <Form form={form} layout="vertical" onFinish={handleFinish} initialValues={{ is_customization_enabled: false, is_customization_mandatory: false, is_proceed_with_design: true, is_coupon_enabled: false }}>
+      <Form form={form} layout="vertical" onFinish={handleFinish} onFinishFailed={handleFinishFailed} initialValues={{ is_customization_enabled: false, is_customization_mandatory: false, is_proceed_with_design: true, is_coupon_enabled: false }}>
         <Collapse
           defaultActiveKey={["1", "photobook_config", "2", "3", "4", "5", "6", "7"]}
           expandIconPosition="end"
